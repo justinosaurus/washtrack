@@ -34,6 +34,8 @@ class ClaimStubAndStickerTest extends TestCase
         $stubResponse->assertSee('Bedsheets');
         $stubResponse->assertSee('UNPAID');
         $stubResponse->assertSee('Express');
+        $stubResponse->assertSee('Express Premium');
+        $stubResponse->assertSee('262.50');
 
         $stickerResponse = $this->actingAs($staff)->get(route('orders.sticker', $order));
         $stickerResponse->assertOk();

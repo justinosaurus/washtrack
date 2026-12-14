@@ -21,6 +21,7 @@ class OrderService
     public function __construct(
         private ClaimStubGenerator $claimStubGenerator,
         private QueueService $queueService,
+        private PricingSettingService $pricingSettingService,
     ) {}
 
     /**
@@ -64,8 +65,14 @@ class OrderService
                         throw new DomainException('Category price per kilogram cannot be negative.');
                     }
 
-                    $totalAmount = round($weightKg * $pricePerKg, 2);
+                    $baseSubtotal = round($weightKg * $pricePerKg, 2);
                     $priority = OrderPriority::from($data['priority']);
+                    $expressPremium = $this->pricingSettingService->calculateExpressPremium(
+                        $priority,
+                        $baseSubtotal,
+                        $weightKg
+                    );
+                    $totalAmount = round($baseSubtotal + $expressPremium['amount'], 2);
                     $claimStubNumber = $this->claimStubGenerator->generateNextNumber();
 
                     $order = Order::query()->create([
@@ -78,6 +85,9 @@ class OrderService
                         'customer_address' => trim($data['customer_address']),
                         'weight_kg' => $weightKg,
                         'price_per_kg' => $pricePerKg,
+                        'express_premium_type' => $expressPremium['type'],
+                        'express_premium_rate' => $expressPremium['rate'],
+                        'express_premium_amount' => $expressPremium['amount'],
                         'total_amount' => $totalAmount,
                         'priority' => $priority,
                         'status' => OrderStatus::Pending,

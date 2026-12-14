@@ -116,6 +116,17 @@
 
         <div class="claim-stub-divider"></div>
 
+        @if($order->hasExpressPremium())
+            <div class="d-flex justify-content-between align-items-center small mb-1">
+                <span class="text-muted">Base Laundry Subtotal:</span>
+                <span>{{ $currency }}{{ number_format($order->baseSubtotal(), 2) }}</span>
+            </div>
+            <div class="d-flex justify-content-between align-items-center small mb-2">
+                <span class="text-muted">Express Premium ({{ $order->expressPremiumDescription() }}):</span>
+                <span class="fw-semibold">+{{ $currency }}{{ number_format((float) $order->express_premium_amount, 2) }}</span>
+            </div>
+        @endif
+
         <div class="d-flex justify-content-between align-items-center mb-2">
             <span class="fw-bold">TOTAL AMOUNT DUE:</span>
             <span class="fs-5 fw-bold">{{ $currency }}{{ number_format((float) $order->total_amount, 2) }}</span>

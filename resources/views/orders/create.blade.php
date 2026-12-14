@@ -136,6 +136,9 @@
                                             >
                                             <label class="form-check-label fw-medium" for="priority_{{ $priority->value }}">
                                                 <span class="badge {{ $priority->badgeClass() }}">{{ $priority->label() }}</span>
+                                                @if($priority === \App\Enums\OrderPriority::Express)
+                                                    <small class="text-danger ms-1">({{ $expressPremium['type']->formatBadge($expressPremium['value'], $currency) }})</small>
+                                                @endif
                                             </label>
                                         </div>
                                     @endforeach
@@ -183,6 +186,17 @@
                     <span class="text-muted">Weight:</span>
                     <span class="fw-semibold" id="preview-weight">0.00 kg</span>
                 </div>
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-muted">Base Subtotal:</span>
+                    <span class="fw-semibold" id="preview-base">{{ $currency }}0.00</span>
+                </div>
+                <div class="d-flex justify-content-between mb-2" id="preview-express-row">
+                    <span class="text-muted">
+                        Express Premium
+                        <small class="text-danger">({{ $expressPremium['type']->formatBadge($expressPremium['value'], $currency) }})</small>:
+                    </span>
+                    <span class="fw-semibold text-danger" id="preview-express">{{ $currency }}0.00</span>
+                </div>
                 <hr>
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <span class="fw-semibold">Estimated Total Due:</span>
@@ -205,10 +219,16 @@
 document.addEventListener('DOMContentLoaded', () => {
     const categorySelect = document.getElementById('category_id');
     const weightInput = document.getElementById('weight_kg');
+    const priorityInputs = document.querySelectorAll('input[name="priority"]');
     const previewPrice = document.getElementById('preview-price');
     const previewWeight = document.getElementById('preview-weight');
+    const previewBase = document.getElementById('preview-base');
+    const previewExpress = document.getElementById('preview-express');
+    const previewExpressRow = document.getElementById('preview-express-row');
     const previewTotal = document.getElementById('preview-total');
     const currency = @json($currency);
+    const expressType = @json($expressPremium['type']->value);
+    const expressValue = @json((float) $expressPremium['value']);
 
     const updatePreview = () => {
         if (!categorySelect || !weightInput) {
@@ -216,17 +236,44 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const selected = categorySelect.options[categorySelect.selectedIndex];
         const price = selected && selected.dataset.price ? parseFloat(selected.dataset.price) : 0;
-        const weight = parseFloat(weightInput.value) || 0;
-        const total = price * (weight > 0 ? weight : 0);
+        const rawWeight = parseFloat(weightInput.value) || 0;
+        const weight = rawWeight > 0 ? rawWeight : 0;
+        const baseSubtotal = price * weight;
+
+        const checkedPriority = document.querySelector('input[name="priority"]:checked');
+        const isExpress = checkedPriority && checkedPriority.value === 'express';
+
+        let expressAmount = 0;
+        if (isExpress && expressValue > 0 && weight > 0) {
+            if (expressType === 'percentage') {
+                expressAmount = baseSubtotal * (expressValue / 100);
+            } else if (expressType === 'fixed') {
+                expressAmount = expressValue;
+            } else if (expressType === 'per_kg') {
+                expressAmount = weight * expressValue;
+            }
+        } else if (isExpress && expressType === 'fixed' && expressValue > 0) {
+            expressAmount = expressValue;
+        }
+
+        const total = baseSubtotal + expressAmount;
 
         previewPrice.textContent = `${currency}${price.toFixed(2)}`;
-        previewWeight.textContent = `${(weight > 0 ? weight : 0).toFixed(2)} kg`;
+        previewWeight.textContent = `${weight.toFixed(2)} kg`;
+        if (previewBase) {
+            previewBase.textContent = `${currency}${baseSubtotal.toFixed(2)}`;
+        }
+        if (previewExpress && previewExpressRow) {
+            previewExpress.textContent = `+${currency}${expressAmount.toFixed(2)}`;
+            previewExpressRow.classList.toggle('d-none', !isExpress);
+        }
         previewTotal.textContent = `${currency}${total.toFixed(2)}`;
     };
 
     if (categorySelect && weightInput) {
         categorySelect.addEventListener('change', updatePreview);
         weightInput.addEventListener('input', updatePreview);
+        priorityInputs.forEach((radio) => radio.addEventListener('change', updatePreview));
         updatePreview();
     }
 });

@@ -11,6 +11,7 @@ use App\Http\Requests\StoreOrderRequest;
 use App\Models\Category;
 use App\Models\Order;
 use App\Services\OrderService;
+use App\Services\PricingSettingService;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -71,7 +72,7 @@ class OrderController extends Controller
         ));
     }
 
-    public function create(): View
+    public function create(PricingSettingService $pricingSettingService): View
     {
         $categories = Category::query()
             ->active()
@@ -79,8 +80,9 @@ class OrderController extends Controller
             ->get();
 
         $priorities = OrderPriority::cases();
+        $expressPremium = $pricingSettingService->getExpressPremiumConfig();
 
-        return view('orders.create', compact('categories', 'priorities'));
+        return view('orders.create', compact('categories', 'priorities', 'expressPremium'));
     }
 
     public function store(StoreOrderRequest $request, OrderService $orderService): RedirectResponse

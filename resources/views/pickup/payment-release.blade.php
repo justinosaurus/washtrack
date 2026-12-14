@@ -49,6 +49,14 @@
                         <span class="badge {{ $order->priority->badgeClass() }}">{{ $order->priority->label() }}</span>
                     </dd>
 
+                    @if($order->hasExpressPremium())
+                        <dt class="col-5 text-muted">Base Subtotal</dt>
+                        <dd class="col-7">{{ $currency }}{{ number_format($order->baseSubtotal(), 2) }}</dd>
+
+                        <dt class="col-5 text-muted">Express Premium ({{ $order->expressPremiumDescription() }})</dt>
+                        <dd class="col-7 text-danger fw-medium">+{{ $currency }}{{ number_format((float) $order->express_premium_amount, 2) }}</dd>
+                    @endif
+
                     <dt class="col-5 text-muted">Total Amount Due</dt>
                     <dd class="col-7 fw-bold fs-4 text-primary">{{ $currency }}{{ number_format((float) $order->total_amount, 2) }}</dd>
                 </dl>

@@ -59,6 +59,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
         Route::put('/categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
         Route::patch('/categories/{category}/toggle-status', [CategoryController::class, 'toggleStatus'])->name('categories.toggle-status');
+        Route::put('/settings/express-pricing', [CategoryController::class, 'updateExpressPricing'])->name('settings.express-pricing.update');
 
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
         Route::post('/users', [UserController::class, 'store'])->name('users.store');

@@ -1,10 +1,74 @@
 @extends('layouts.app')
 
-@section('title', 'Category Management')
-@section('page-title', 'Laundry Categories')
+@section('title', 'Categories & Pricing')
+@section('page-title', 'Categories & Express Pricing')
 
 @section('content')
     @php($currency = config('washtrack.currency_symbol', '₱'))
+
+    <div class="wt-card p-4 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+            <div>
+                <h2 class="h6 fw-bold mb-1">
+                    <i class="bi bi-lightning-fill text-danger me-1"></i> Express Queue Price Premium
+                </h2>
+                <p class="text-muted small mb-0">
+                    Configure the additional charge applied automatically when an order is created with <strong>Express</strong> priority. Existing orders keep their locked snapshot pricing.
+                </p>
+            </div>
+            <span class="badge badge-priority-express">
+                Current: {{ $expressPremium['type']->formatBadge($expressPremium['value'], $currency) }}
+            </span>
+        </div>
+
+        <form method="POST" action="{{ route('settings.express-pricing.update') }}" class="row g-3 align-items-end">
+            @csrf
+            @method('PUT')
+
+            <div class="col-md-4">
+                <label for="express_premium_type" class="form-label small fw-medium">Premium Calculation Type <span class="text-danger">*</span></label>
+                <select id="express_premium_type" name="express_premium_type" class="form-select @error('express_premium_type') is-invalid @enderror" required>
+                    @foreach($premiumTypes as $premiumType)
+                        <option
+                            value="{{ $premiumType->value }}"
+                            {{ old('express_premium_type', $expressPremium['type']->value) === $premiumType->value ? 'selected' : '' }}
+                        >
+                            {{ $premiumType->label() }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <label for="express_premium_value" class="form-label small fw-medium">
+                    Premium Value (<span id="express-unit-label">{{ $expressPremium['type'] === \App\Enums\ExpressPremiumType::Percentage ? '%' : $currency }}</span>) <span class="text-danger">*</span>
+                </label>
+                <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    id="express_premium_value"
+                    name="express_premium_value"
+                    value="{{ old('express_premium_value', number_format($expressPremium['value'], 2, '.', '')) }}"
+                    class="form-control @error('express_premium_value') is-invalid @enderror"
+                    required
+                >
+            </div>
+
+            <div class="col-md-3">
+                <div class="small text-muted mb-1">Sample Preview (4.00 kg @ {{ $currency }}45.00/kg)</div>
+                <div class="fw-semibold small border rounded px-3 py-2 bg-light" id="express-sample-preview">
+                    Base {{ $currency }}180.00
+                </div>
+            </div>
+
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-dark w-100">
+                    <i class="bi bi-save me-1"></i> Save Rate
+                </button>
+            </div>
+        </form>
+    </div>
 
     <div class="row g-4">
         <div class="col-lg-4">
@@ -177,3 +241,45 @@
         </div>
     </div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const typeSelect = document.getElementById('express_premium_type');
+    const valueInput = document.getElementById('express_premium_value');
+    const unitLabel = document.getElementById('express-unit-label');
+    const samplePreview = document.getElementById('express-sample-preview');
+    const currency = @json($currency);
+
+    const updateSample = () => {
+        if (!typeSelect || !valueInput || !unitLabel || !samplePreview) {
+            return;
+        }
+        const type = typeSelect.value;
+        const val = Math.max(0, parseFloat(valueInput.value) || 0);
+        const sampleWeight = 4.0;
+        const sampleBase = 180.0;
+        let premium = 0;
+
+        unitLabel.textContent = type === 'percentage' ? '%' : currency;
+
+        if (type === 'percentage') {
+            premium = sampleBase * (val / 100);
+        } else if (type === 'fixed') {
+            premium = val;
+        } else if (type === 'per_kg') {
+            premium = sampleWeight * val;
+        }
+
+        const total = sampleBase + premium;
+        samplePreview.textContent = `${currency}${sampleBase.toFixed(2)} + ${currency}${premium.toFixed(2)} = ${currency}${total.toFixed(2)}`;
+    };
+
+    if (typeSelect && valueInput) {
+        typeSelect.addEventListener('change', updateSample);
+        valueInput.addEventListener('input', updateSample);
+        updateSample();
+    }
+});
+</script>
+@endpush

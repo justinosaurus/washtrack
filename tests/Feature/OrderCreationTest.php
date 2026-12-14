@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ExpressPremiumType;
 use App\Enums\OrderPriority;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
@@ -10,6 +11,7 @@ use App\Enums\QueueStatus;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\PricingSettingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -44,7 +46,10 @@ class OrderCreationTest extends TestCase
         $this->assertSame('Regular Laundry', $order->category_name_snapshot);
         $this->assertEquals('45.00', $order->price_per_kg);
         $this->assertEquals('4.50', $order->weight_kg);
-        $this->assertEquals('202.50', $order->total_amount);
+        $this->assertSame(ExpressPremiumType::Percentage, $order->express_premium_type);
+        $this->assertEquals('25.00', $order->express_premium_rate);
+        $this->assertEquals('50.63', $order->express_premium_amount);
+        $this->assertEquals('253.13', $order->total_amount);
         $this->assertSame(OrderPriority::Express, $order->priority);
         $this->assertSame(OrderStatus::Pending, $order->status);
         $this->assertSame(PaymentStatus::Unpaid, $order->payment_status);
@@ -139,5 +144,86 @@ class OrderCreationTest extends TestCase
         $this->assertSame('Delicate Clothes', $order->category_name_snapshot);
         $this->assertEquals('75.00', $order->price_per_kg);
         $this->assertEquals('150.00', $order->total_amount);
+    }
+
+    public function test_configurable_express_premium_modes_and_snapshot_preservation(): void
+    {
+        $admin = User::factory()->administrator()->create();
+        $staff = User::factory()->staff()->create();
+        $category = Category::factory()->create(['price_per_kg' => 50.00]);
+        $pricingService = app(PricingSettingService::class);
+
+        // Staff cannot update Express pricing
+        $this->actingAs($staff)->put(route('settings.express-pricing.update'), [
+            'express_premium_type' => ExpressPremiumType::Fixed->value,
+            'express_premium_value' => 100.00,
+        ])->assertForbidden();
+
+        // Admin configures fixed flat fee (+₱60.00)
+        $this->actingAs($admin)->put(route('settings.express-pricing.update'), [
+            'express_premium_type' => ExpressPremiumType::Fixed->value,
+            'express_premium_value' => 60.00,
+        ])->assertRedirect(route('categories.index'));
+
+        // Normal order pays zero Express premium
+        $this->actingAs($staff)->post(route('orders.store'), [
+            'customer_name' => 'Normal Customer',
+            'customer_contact' => '09170001001',
+            'customer_address' => 'Addr 1',
+            'category_id' => $category->id,
+            'weight_kg' => 4.0,
+            'priority' => OrderPriority::Normal->value,
+        ])->assertRedirect();
+
+        $normalOrder = Order::query()->where('customer_name', 'Normal Customer')->firstOrFail();
+        $this->assertNull($normalOrder->express_premium_type);
+        $this->assertEquals('0.00', $normalOrder->express_premium_amount);
+        $this->assertEquals('200.00', $normalOrder->total_amount);
+
+        // Express order gets +₱60.00 fixed fee (200 + 60 = 260)
+        $this->actingAs($staff)->post(route('orders.store'), [
+            'customer_name' => 'Express Fixed Customer',
+            'customer_contact' => '09170001002',
+            'customer_address' => 'Addr 2',
+            'category_id' => $category->id,
+            'weight_kg' => 4.0,
+            'priority' => OrderPriority::Express->value,
+        ])->assertRedirect();
+
+        $fixedOrder = Order::query()->where('customer_name', 'Express Fixed Customer')->firstOrFail();
+        $this->assertSame(ExpressPremiumType::Fixed, $fixedOrder->express_premium_type);
+        $this->assertEquals('60.00', $fixedOrder->express_premium_amount);
+        $this->assertEquals('260.00', $fixedOrder->total_amount);
+
+        // Admin changes Express pricing to per_kg (+₱15.00/kg)
+        $this->actingAs($admin)->put(route('settings.express-pricing.update'), [
+            'express_premium_type' => ExpressPremiumType::PerKg->value,
+            'express_premium_value' => 15.00,
+        ])->assertRedirect(route('categories.index'));
+
+        $config = $pricingService->getExpressPremiumConfig();
+        $this->assertSame(ExpressPremiumType::PerKg, $config['type']);
+        $this->assertEquals(15.00, $config['value']);
+
+        // New Express order gets +₱15/kg (4.0 * 50 + 4.0 * 15 = 260? Use 3.0 kg -> 150 + 45 = 195)
+        $this->actingAs($staff)->post(route('orders.store'), [
+            'customer_name' => 'Express PerKg Customer',
+            'customer_contact' => '09170001003',
+            'customer_address' => 'Addr 3',
+            'category_id' => $category->id,
+            'weight_kg' => 3.0,
+            'priority' => OrderPriority::Express->value,
+        ])->assertRedirect();
+
+        $perKgOrder = Order::query()->where('customer_name', 'Express PerKg Customer')->firstOrFail();
+        $this->assertSame(ExpressPremiumType::PerKg, $perKgOrder->express_premium_type);
+        $this->assertEquals('45.00', $perKgOrder->express_premium_amount);
+        $this->assertEquals('195.00', $perKgOrder->total_amount);
+
+        // Previous Express order keeps its locked snapshot
+        $fixedOrder->refresh();
+        $this->assertSame(ExpressPremiumType::Fixed, $fixedOrder->express_premium_type);
+        $this->assertEquals('60.00', $fixedOrder->express_premium_amount);
+        $this->assertEquals('260.00', $fixedOrder->total_amount);
     }
 }

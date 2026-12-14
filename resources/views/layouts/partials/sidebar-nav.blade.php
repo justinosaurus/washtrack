@@ -47,7 +47,7 @@
         <div class="wt-nav-section">Administration</div>
         <a href="{{ route('categories.index') }}" class="wt-nav-link {{ request()->routeIs('categories.*') ? 'active' : '' }}">
             <i class="bi bi-tags"></i>
-            <span>Categories</span>
+            <span>Categories &amp; Pricing</span>
         </a>
         <a href="{{ route('users.index') }}" class="wt-nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}">
             <i class="bi bi-people"></i>

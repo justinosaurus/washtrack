@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ExpressPremiumType;
 use App\Enums\OrderPriority;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
@@ -25,6 +26,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'customer_address',
     'weight_kg',
     'price_per_kg',
+    'express_premium_type',
+    'express_premium_rate',
+    'express_premium_amount',
     'total_amount',
     'priority',
     'status',
@@ -51,6 +55,9 @@ class Order extends Model
         return [
             'weight_kg' => 'decimal:2',
             'price_per_kg' => 'decimal:2',
+            'express_premium_type' => ExpressPremiumType::class,
+            'express_premium_rate' => 'decimal:2',
+            'express_premium_amount' => 'decimal:2',
             'total_amount' => 'decimal:2',
             'priority' => OrderPriority::class,
             'status' => OrderStatus::class,
@@ -160,6 +167,28 @@ class Order extends Model
     public function isReadyForPickup(): bool
     {
         return $this->status === OrderStatus::ReadyForPickup;
+    }
+
+    public function baseSubtotal(): float
+    {
+        return round((float) $this->weight_kg * (float) $this->price_per_kg, 2);
+    }
+
+    public function hasExpressPremium(): bool
+    {
+        return (float) $this->express_premium_amount > 0;
+    }
+
+    public function expressPremiumDescription(): ?string
+    {
+        if (! $this->hasExpressPremium() || $this->express_premium_type === null) {
+            return null;
+        }
+
+        return $this->express_premium_type->formatBadge(
+            (float) $this->express_premium_rate,
+            (string) config('washtrack.currency_symbol', '₱')
+        );
     }
 
     public function displayStatusLabel(): string

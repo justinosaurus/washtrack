@@ -2,15 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ExpressPremiumType;
 use App\Http\Requests\StoreCategoryRequest;
 use App\Http\Requests\UpdateCategoryRequest;
+use App\Http\Requests\UpdateExpressPricingRequest;
 use App\Models\Category;
+use App\Services\PricingSettingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 class CategoryController extends Controller
 {
-    public function index(): View
+    public function index(PricingSettingService $pricingSettingService): View
     {
         $categories = Category::query()
             ->withCount('orders')
@@ -18,7 +21,10 @@ class CategoryController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('categories.index', compact('categories'));
+        $expressPremium = $pricingSettingService->getExpressPremiumConfig();
+        $premiumTypes = ExpressPremiumType::cases();
+
+        return view('categories.index', compact('categories', 'expressPremium', 'premiumTypes'));
     }
 
     public function store(StoreCategoryRequest $request): RedirectResponse
@@ -64,5 +70,20 @@ class CategoryController extends Controller
         return redirect()
             ->route('categories.index')
             ->with('success', "Category '{$category->name}' has been {$stateLabel}.");
+    }
+
+    public function updateExpressPricing(
+        UpdateExpressPricingRequest $request,
+        PricingSettingService $pricingSettingService
+    ): RedirectResponse {
+        $validated = $request->validated();
+        $type = ExpressPremiumType::from($validated['express_premium_type']);
+        $value = (float) $validated['express_premium_value'];
+
+        $pricingSettingService->updateExpressPremiumConfig($type, $value);
+
+        return redirect()
+            ->route('categories.index')
+            ->with('success', 'Express queue price premium updated. Existing orders retain their original pricing.');
     }
 }

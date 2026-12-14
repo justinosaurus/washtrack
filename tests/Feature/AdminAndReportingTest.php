@@ -34,7 +34,7 @@ class AdminAndReportingTest extends TestCase
             'priority' => OrderPriority::Normal->value,
         ], $admin);
 
-        // Paid order (300.00) created yesterday, paid today -> counts in today's revenue!
+        // Paid order (300.00 base + 25% Express = 375.00) created yesterday, paid today -> counts in today's revenue!
         $paidOrder = $orderService->createOrder([
             'category_id' => $category->id,
             'customer_name' => 'Paid Customer',
@@ -55,18 +55,18 @@ class AdminAndReportingTest extends TestCase
             $queueService->finishStage($queue, $admin);
         }
 
-        $orderService->payAndRelease($paidOrder->fresh(), PaymentMethod::Cash, 300.00, $admin);
+        $orderService->payAndRelease($paidOrder->fresh(), PaymentMethod::Cash, (float) $paidOrder->total_amount, $admin);
 
         $dashboard = $this->actingAs($admin)->get(route('dashboard'));
         $dashboard->assertOk();
-        $dashboard->assertSee('300.00');
+        $dashboard->assertSee('375.00');
 
         $report = $this->actingAs($admin)->get(route('reports.index', [
             'date_from' => today()->toDateString(),
             'date_to' => today()->toDateString(),
         ]));
         $report->assertOk();
-        $report->assertSee('300.00');
+        $report->assertSee('375.00');
     }
 
     public function test_order_search_and_history_pages_render_correctly(): void
@@ -118,6 +118,10 @@ class AdminAndReportingTest extends TestCase
         ]);
 
         $this->assertGreaterThanOrEqual(3, Category::query()->where('is_active', true)->count());
+        $this->assertDatabaseHas('settings', [
+            'key' => 'express_premium_type',
+            'value' => 'percentage',
+        ]);
     }
 
     public function test_reports_csv_export_and_user_password_change_work(): void
